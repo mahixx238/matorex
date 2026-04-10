@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="search-tab">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3><i class="fas fa-search me-2"></i>Search Users</h3>
+        <button class="btn btn-outline-primary" id="viewRequestsBtn">
+            <i class="fas fa-user-friends"></i> Friend Requests
+            <span id="requestBadge" class="badge bg-danger ms-1" style="display: none;">0</span>
+        </button>
+    </div>
+    <hr>
+
+    <div class="input-group mb-3">
+        <input type="text" id="search-input" class="form-control" placeholder="Search by username... (min 2 chars)">
+        <button class="btn btn-primary" id="search-btn">
+            <i class="fas fa-search"></i> Search
+        </button>
+    </div>
+    <div id="search-results" class="list-group"></div>
+</div>
+
+<!-- Friend Requests Modal -->
+<div class="modal fade" id="friendRequestsModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fas fa-user-friends me-2"></i>Friend Requests</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="friendRequestsList">
+                <div class="text-center text-muted">Loading...</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Helper to escape HTML
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// Load pending requests count and update badge
+function loadPendingRequestsCount() {
+    fetch('/api/friend-requests/pending')
+        .then(res => res.json())
+        .then(requests => {
+            const badge = document.getElementById('requestBadge');
+            if (requests.length > 0) {
+                badge.textContent = requests.length;
+                badge.style.display = 'inline-block';
+            } else {
+                badge.style.display = 'none';
+            }
+        });
+}
+
+// Show modal with pending requests
+function showFriendRequestsModal() {
+    const modalBody = document.getElementById('friendRequestsList');
+    modalBody.innerHTML = '<div class="text-center text-muted">Loading...</div>';
+    
+    fetch('/api/friend-requests/pending')
+        .then(res => res.json())
+        .then(requests => {
+            if (requests.length === 0) {
+                modalBody.innerHTML = '<div class="text-center text-muted">No pending friend requests</div>';
+                return;
+            }
+            
+            modalBody.innerHTML = requests.map(req => `
+                <div class="list-group-item d-flex justify-content-between align-items-center mb-2" id="req-${req.id}">
+                    <div class="d-flex align-items-center">
+                        <img src="${req.profile_pic}" class="rounded-circle me-3" width="45" height="45" style="object-fit: cover;">
+                        <div>
+                            <strong>${escapeHtml(req.username)}</strong><br>
+                            <small class="text-muted">${req.bio ? escapeHtml(req.bio.substring(0, 60)) : 'No bio'}</small>
+                        </div>
+                    </div>
+                    <div>
+                        <button class="btn btn-sm btn-success accept-req-modal" data-id="${req.id}"><i class="fas fa-check"></i> Accept</button>
+                        <button class="btn btn-sm btn-danger decline-req-modal" data-id="${req.id}"><i class="fas fa-times"></i> Decline</button>
+                    </div>
+                </div>
+            `).join('');
+            
+            // Attach event listeners for accept/decline inside modal
+            document.querySelectorAll('.accept-req-modal').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const reqId = btn.dataset.id;
+                    fetch(`/api/friend-request/${reqId}/accept`, { method: 'POST' })
+                        .then(res => res.json())
+                        .then(data => {
+                            if (data.success) {
+                                document.getElementById(`req-${reqId}`).remove();
+                                loadPendingRequestsCount();
+                                if (document.querySelectorAll('#friendRequestsList .list-group-item').length === 0) {
+                                    document.getElementById('friendRequestsList').innerHTML = '<div class="text-center text-muted">No pending friend requests</div>';
+                                }
+                            }
+                        });
+                });
+            });
+            
+            document.querySelectorAll('.decline-req-modal').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const reqId = btn.dataset.id;
+                    fetch(`/api/friend-request/${reqId}/decline`, { method: 'POST' })
+                        .then(res => res.json())
+                        .then(data => {
+                            if (data.success) {
+                                document.getElementById(`req-${reqId}`).remove();
+                                loadPendingRequestsCount();
+                                if (document.querySelectorAll('#friendRequestsList .list-group-item').length === 0) {
+                                    document.getElementById('friendRequestsList').innerHTML = '<div class="text-center text-muted">No pending friend requests</div>';
+                                }
+                            }
+                        });
+                });
+            });
+        });
+}
+
+// ---------- SEARCH FUNCTION (reusable) ----------
+function performSearch(query) {
+    if (query.length < 2) {
+        document.getElementById('search-results').innerHTML = '<div class="alert alert-info">Please enter at least 2 characters</div>';
+        return;
+    }
+    
+    fetch(`/api/search-users?q=${encodeURIComponent(query)}`)
+        .then(res => res.json())
+        .then(users => {
+            const resultsDiv = document.getElementById('search-results');
+            if (users.length === 0) {
+                resultsDiv.innerHTML = '<div class="alert alert-info">No users found</div>';
+                return;
+            }
+            
+            Promise.all(users.map(user => 
+                fetch(`/api/friend-status/${user.id}`).then(res => res.json()).then(status => ({...user, status: status.status}))
+            )).then(usersWithStatus => {
+                resultsDiv.innerHTML = usersWithStatus.map(user => `
+                    <div class="list-group-item d-flex justify-content-between align-items-center">
+                        <div class="d-flex align-items-center">
+                            <img src="${user.profile_pic}" class="rounded-circle me-3" width="50" height="50" style="object-fit: cover;">
+                            <div>
+                                <strong>${escapeHtml(user.username)}</strong><br>
+                                <small class="text-muted">${user.bio ? escapeHtml(user.bio.substring(0, 80)) : 'No bio'}</small>
+                            </div>
+                        </div>
+                        <div>
+                            ${user.status === 'friends' ? '<button class="btn btn-sm btn-secondary" disabled><i class="fas fa-check"></i> Friends</button>' : ''}
+                            ${user.status === 'pending_sent' ? '<button class="btn btn-sm btn-warning" disabled><i class="fas fa-clock"></i> Request Sent</button>' : ''}
+                            ${user.status === 'pending_received' ? '<button class="btn btn-sm btn-success accept-incoming" data-id="'+user.id+'"><i class="fas fa-user-plus"></i> Accept Request</button>' : ''}
+                            ${user.status === 'none' ? '<button class="btn btn-sm btn-primary send-req" data-id="'+user.id+'"><i class="fas fa-user-plus"></i> Add Friend</button>' : ''}
+                        </div>
+                    </div>
+                `).join('');
+                
+                // Send friend request
+                document.querySelectorAll('.send-req').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        const userId = this.dataset.id;
+                        fetch('/api/friend-request', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({to_user_id: userId})
+                        }).then(res => res.json()).then(data => {
+                            if (data.success) {
+                                alert('Friend request sent!');
+                                this.disabled = true;
+                                this.innerHTML = '<i class="fas fa-clock"></i> Request Sent';
+                                this.classList.remove('btn-primary');
+                                this.classList.add('btn-warning');
+                            } else {
+                                alert(data.error);
+                            }
+                        });
+                    });
+                });
+                
+                // Accept incoming request directly from search result
+                document.querySelectorAll('.accept-incoming').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        const userId = this.dataset.id;
+                        fetch('/api/friend-requests/pending')
+                            .then(res => res.json())
+                            .then(requests => {
+                                const req = requests.find(r => r.from_user_id == userId);
+                                if (req) {
+                                    fetch(`/api/friend-request/${req.id}/accept`, { method: 'POST' })
+                                        .then(res => res.json())
+                                        .then(data => {
+                                            if (data.success) {
+                                                alert('Friend added!');
+                                                location.reload();
+                                            }
+                                        });
+                                }
+                            });
+                    });
+                });
+            });
+        });
+}
+
+// ---------- LIVE SEARCH (debounced) ----------
+let debounceTimer;
+const searchInput = document.getElementById('search-input');
+const searchBtn = document.getElementById('search-btn');
+
+function handleSearchInput() {
+    const query = searchInput.value.trim();
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+        performSearch(query);
+    }, 300);
+}
+
+// Attach live search on input
+searchInput.addEventListener('input', handleSearchInput);
+
+// Manual search button (still works)
+searchBtn.addEventListener('click', function() {
+    const query = searchInput.value.trim();
+    performSearch(query);
+});
+
+// Load pending count on page load
+loadPendingRequestsCount();
+
+// Show modal when button clicked
+document.getElementById('viewRequestsBtn').addEventListener('click', function() {
+    showFriendRequestsModal();
+    new bootstrap.Modal(document.getElementById('friendRequestsModal')).show();
+});
+</script>
+{% endblock %}

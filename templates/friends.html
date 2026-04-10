@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="friends-tab">
+    <h3><i class="fas fa-user-friends me-2"></i>Friends</h3>
+    <hr>
+
+    <!-- Pending Friend Requests Received -->
+    <div id="pending-requests-section" style="display: none;">
+        <h5>Friend Requests</h5>
+        <div id="pending-requests-list" class="list-group mb-4"></div>
+    </div>
+
+    <!-- Accepted Friends List -->
+    <h5>My Friends</h5>
+    <div id="friends-list" class="list-group">
+        <div class="text-center text-muted p-3">Loading friends...</div>
+    </div>
+</div>
+
+<script>
+// Helper to escape HTML
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// Load accepted friends and make each clickable to open chat
+function loadFriends() {
+    fetch('/api/friends')
+        .then(res => res.json())
+        .then(friends => {
+            const container = document.getElementById('friends-list');
+            if (friends.length === 0) {
+                container.innerHTML = '<div class="text-center text-muted p-3">No friends yet. Search for users to connect!</div>';
+                return;
+            }
+            container.innerHTML = friends.map(friend => `
+                <div class="list-group-item friend-item" 
+                     data-id="${friend.id}" 
+                     data-username="${escapeHtml(friend.username)}" 
+                     data-profile-pic="${friend.profile_pic}"
+                     style="cursor: pointer;">
+                    <div class="d-flex align-items-center">
+                        <img src="${friend.profile_pic}" class="rounded-circle me-3" width="50" height="50" style="object-fit: cover;">
+                        <div class="flex-grow-1">
+                            <h6 class="mb-0">${escapeHtml(friend.username)}</h6>
+                            <small class="text-muted">${friend.bio ? escapeHtml(friend.bio.substring(0, 50)) : 'No bio'}</small>
+                        </div>
+                        <!-- Message button -->
+                        <button class="btn btn-sm btn-primary message-friend-btn me-2" 
+                                data-id="${friend.id}" 
+                                data-username="${escapeHtml(friend.username)}" 
+                                data-profile-pic="${friend.profile_pic}">
+                            <i class="fas fa-comment"></i> Message
+                        </button>
+                        <!-- Three-dot dropdown -->
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-link text-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="fas fa-ellipsis-v"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><a class="dropdown-item view-profile-btn" href="#" data-id="${friend.id}"><i class="fas fa-user me-2"></i>View Profile</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item text-danger delete-friend-btn" href="#" data-id="${friend.id}" data-username="${escapeHtml(friend.username)}"><i class="fas fa-user-minus me-2"></i>Delete Friend</a></li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            // Make the entire friend item clickable (opens chat)
+            document.querySelectorAll('.friend-item').forEach(item => {
+                item.addEventListener('click', (e) => {
+                    if (e.target.closest('.dropdown') || e.target.closest('.message-friend-btn')) return;
+                    const id = item.dataset.id;
+                    const username = item.dataset.username;
+                    const profilePic = item.dataset.profilePic;
+                    if (window.openChatModal) {
+                        window.openChatModal(parseInt(id), username, profilePic);
+                    }
+                });
+            });
+
+            // Message button click handler
+            document.querySelectorAll('.message-friend-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const id = btn.dataset.id;
+                    const username = btn.dataset.username;
+                    const profilePic = btn.dataset.profilePic;
+                    if (window.openChatModal) {
+                        window.openChatModal(parseInt(id), username, profilePic);
+                    }
+                });
+            });
+
+            // Delete friend handler
+            document.querySelectorAll('.delete-friend-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const friendId = btn.dataset.id;
+                    const friendName = btn.dataset.username;
+                    if (confirm(`Are you sure you want to remove ${friendName} from your friends?`)) {
+                        fetch(`/api/friends/${friendId}/remove`, { method: 'POST' })
+                            .then(res => res.json())
+                            .then(data => {
+                                if (data.success) {
+                                    loadFriends();  // Refresh the list
+                                    if (typeof loadPendingRequests === 'function') loadPendingRequests();
+                                } else {
+                                    alert(data.error || 'Failed to remove friend.');
+                                }
+                            })
+                            .catch(err => {
+                                console.error('Error removing friend:', err);
+                                alert('An error occurred. Please try again.');
+                            });
+                    }
+                });
+            });
+
+            // View Profile handler
+            document.querySelectorAll('.view-profile-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const userId = btn.dataset.id;
+                    window.location.href = `/user/${userId}`;
+                });
+            });
+        })
+        .catch(err => console.error('Error loading friends:', err));
+}
+
+// Load pending friend requests (incoming)
+function loadPendingRequests() {
+    fetch('/api/friend-requests/pending')
+        .then(res => res.json())
+        .then(requests => {
+            const section = document.getElementById('pending-requests-section');
+            const container = document.getElementById('pending-requests-list');
+            if (requests.length === 0) {
+                section.style.display = 'none';
+                return;
+            }
+            section.style.display = 'block';
+            container.innerHTML = requests.map(req => `
+                <div class="list-group-item d-flex justify-content-between align-items-center" id="req-${req.id}">
+                    <div class="d-flex align-items-center">
+                        <img src="${req.profile_pic}" class="rounded-circle me-3" width="45" height="45" style="object-fit: cover;">
+                        <div>
+                            <strong>${escapeHtml(req.username)}</strong><br>
+                            <small class="text-muted">${req.bio ? escapeHtml(req.bio.substring(0, 50)) : ''}</small>
+                        </div>
+                    </div>
+                    <div>
+                        <button class="btn btn-sm btn-success accept-req" data-id="${req.id}"><i class="fas fa-check"></i> Accept</button>
+                        <button class="btn btn-sm btn-danger decline-req" data-id="${req.id}"><i class="fas fa-times"></i> Decline</button>
+                    </div>
+                </div>
+            `).join('');
+            
+            // Accept request
+            document.querySelectorAll('.accept-req').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const reqId = btn.dataset.id;
+                    fetch(`/api/friend-request/${reqId}/accept`, { method: 'POST' })
+                        .then(res => res.json())
+                        .then(data => {
+                            if (data.success) {
+                                loadPendingRequests();
+                                loadFriends();
+                            }
+                        });
+                });
+            });
+            
+            // Decline request
+            document.querySelectorAll('.decline-req').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const reqId = btn.dataset.id;
+                    fetch(`/api/friend-request/${reqId}/decline`, { method: 'POST' })
+                        .then(res => res.json())
+                        .then(data => {
+                            if (data.success) {
+                                loadPendingRequests();
+                            }
+                        });
+                });
+            });
+        });
+}
+
+// Expose loadFriends globally so script.js can refresh it on new message
+window.loadFriends = loadFriends;
+
+// Initial load
+loadFriends();
+loadPendingRequests();
+</script>
+{% endblock %}

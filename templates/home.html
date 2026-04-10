@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="home-tab">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3><i class="fas fa-home me-2"></i>Feed</h3>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createPostModal">
+            <i class="fas fa-plus-circle"></i> Create Post
+        </button>
+    </div>
+    <hr>
+
+    <!-- Feed Container -->
+    <div id="feed-container">
+        <div class="text-center text-muted">Loading posts...</div>
+    </div>
+</div>
+
+<!-- Create Post Modal -->
+<div class="modal fade" id="createPostModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fas fa-image me-2"></i>Create New Post</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">Caption</label>
+                    <input type="text" id="post-caption" class="form-control" placeholder="Write a caption...">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Image</label>
+                    <input type="file" id="post-image" class="form-control" accept="image/*">
+                    <div id="image-preview" class="mt-2" style="display: none;">
+                        <img id="preview-img" style="max-width: 100%; max-height: 200px; border-radius: 10px;">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" id="create-post-btn" class="btn btn-primary">Post</button>
+            </div>
+        </div>
+    </div>
+</div>
+<style>
+    .card-text{
+        font-weight: bolder;
+        font-size: larger;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    } 
+</style>
+
+<script>
+let currentUserId = {{ session.get('user_id', 'null') }};
+
+function loadFeed() {
+    fetch('/api/posts')
+        .then(res => res.json())
+        .then(posts => {
+            const container = document.getElementById('feed-container');
+            if (posts.length === 0) {
+                container.innerHTML = '<div class="text-center text-muted">No posts yet. Be the first to share!</div>';
+                return;
+            }
+            container.innerHTML = posts.map(post => `
+                <div class="card mb-3 post-card" data-post-id="${post.id}">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <div>
+                            <a href="/user/${post.user_id}" class="username-link"><img src="${post.profile_pic}" class="rounded-circle me-2" width="30" height="30"></a>
+                            <strong class="me-2">${escapeHtml(post.username)}</strong>
+                        </div>
+                        <small style="color: gray;" class="text-muted">${post.created_at}</small>
+                    </div>
+                    <div class="card-body">
+                        <img src="${post.image_url}" class="img-fluid rounded mb-2" style="max-height: 400px; width: auto;">
+                        <p class="card-text">${escapeHtml(post.caption || '')}</p>
+                    </div>
+                </div>
+            `).join('');
+        });
+}
+
+// Upload image to Cloudinary
+function uploadImage(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+    return fetch('/api/upload-chat-media', {
+        method: 'POST',
+        body: formData
+    }).then(res => res.json()).then(data => {
+        if (data.success) return data.url;
+        throw new Error('Upload failed');
+    });
+}
+
+// Create post
+document.getElementById('create-post-btn').addEventListener('click', async () => {
+    const fileInput = document.getElementById('post-image');
+    const caption = document.getElementById('post-caption').value.trim();
+    const file = fileInput.files[0];
+    
+    if (!file) {
+        alert('Please select an image');
+        return;
+    }
+    
+    try {
+        const imageUrl = await uploadImage(file);
+        const res = await fetch('/api/posts', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ caption, image_url: imageUrl })
+        });
+        const data = await res.json();
+        if (data.success) {
+            alert('Post created!');
+            // Clear form
+            document.getElementById('post-caption').value = '';
+            fileInput.value = '';
+            document.getElementById('image-preview').style.display = 'none';
+            // Close modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('createPostModal'));
+            modal.hide();
+            // Refresh feed
+            loadFeed();
+        } else {
+            alert(data.error);
+        }
+    } catch (err) {
+        alert('Error creating post');
+    }
+});
+
+// Image preview inside modal
+document.getElementById('post-image').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = function(ev) {
+            document.getElementById('preview-img').src = ev.target.result;
+            document.getElementById('image-preview').style.display = 'block';
+        };
+        reader.readAsDataURL(file);
+    } else {
+        document.getElementById('image-preview').style.display = 'none';
+    }
+});
+
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+loadFeed();
+</script>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base_auth.html" %}
+{% block title %}Login - MATOREX{% endblock %}
+{% block form_title %}Welcome Back{% endblock %}
+{% block form %}
+<form id="login-form">
+    <div class="mb-3">
+        <label for="username" class="form-label">Username</label>
+        <input type="text" class="form-control" id="username" required>
+    </div>
+    <div class="mb-3">
+        <label for="password" class="form-label">Password</label>
+        <input type="password" class="form-control" id="password" required>
+    </div>
+    <button type="submit" class="btn btn-primary w-100">Login</button>
+    <div class="mt-3 text-center">
+        <a href="#" data-bs-toggle="modal" data-bs-target="#forgotPasswordModal">Forgot Password?</a>
+    </div>
+    <div class="mt-3 text-center">
+        Don't have an account? <a href="/register">Sign Up</a>
+    </div>
+</form>
+<div id="error-message" class="alert alert-danger mt-3" style="display: none;"></div>
+
+<!-- Forgot Password Modal -->
+<div class="modal fade" id="forgotPasswordModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Reset Password</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="forgot-step-1">
+                    <label>Enter your email</label>
+                    <input type="email" id="reset-email" class="form-control mt-2">
+                    <button id="send-reset-code" class="btn btn-primary mt-3">Send Code</button>
+                </div>
+                <div id="forgot-step-2" style="display: none;">
+                    <label>Enter verification code</label>
+                    <input type="text" id="reset-code" class="form-control mt-2">
+                    <button id="verify-reset-code" class="btn btn-primary mt-3">Verify</button>
+                </div>
+                <div id="forgot-step-3" style="display: none;">
+                    <label>New Password</label>
+                    <input type="password" id="new-password" class="form-control mt-2">
+                    <button id="reset-password-btn" class="btn btn-primary mt-3">Reset Password</button>
+                </div>
+                <div id="reset-message" class="mt-3"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

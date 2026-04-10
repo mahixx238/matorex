@@ -1,0 +1,12 @@
+Flask==2.3.3
+Flask-SocketIO==5.3.6
+Flask-Session==0.5.0
+Flask-Mail==0.9.1
+PyMySQL==1.1.0
+cloudinary==1.36.0
+python-dotenv==1.0.0
+bcrypt==4.1.2
+gevent==23.9.1
+gevent-websocket==23.9.1
+python-engineio==4.7.1
+python-socketio==5.10.0

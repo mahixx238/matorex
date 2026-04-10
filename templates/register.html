@@ -1,0 +1,167 @@
+{% extends "base_auth.html" %}
+{% block title %}Sign Up - MATOREX{% endblock %}
+{% block form_title %}Create Account{% endblock %}
+{% block form %}
+<form id="register-form">
+    <div class="mb-3">
+        <label for="email" class="form-label">Email (cannot be changed later)</label>
+        <input type="email" class="form-control" id="email" required>
+    </div>
+    <div class="mb-3">
+        <label for="username" class="form-label">Username</label>
+        <input type="text" class="form-control" id="username" required 
+               pattern="[a-z0-9_-]+" 
+               title="Only lowercase letters, numbers, underscore (_) and hyphen (-) allowed. No spaces.">
+        <small class="text-muted">Only lowercase letters, numbers, underscore (_) and hyphen (-). No spaces.</small>
+        <div id="username-feedback" class="invalid-feedback" style="display: none;"></div>
+    </div>
+    <div class="mb-3">
+        <label for="password" class="form-label">Password</label>
+        <input type="password" class="form-control" id="password" required>
+    </div>
+    <div class="mb-3">
+        <label for="confirm_password" class="form-label">Confirm Password</label>
+        <input type="password" class="form-control" id="confirm_password" required>
+    </div>
+    <button type="submit" class="btn btn-primary w-100">Sign Up</button>
+    <div class="mt-3 text-center">
+        Already have an account? <a href="/login">Login</a>
+    </div>
+</form>
+<div id="error-message" class="alert alert-danger mt-3" style="display: none;"></div>
+
+<!-- Verification Modal -->
+<div class="modal fade" id="verifyModal" data-bs-backdrop="static" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Email Verification</h5>
+            </div>
+            <div class="modal-body">
+                <p>Please enter the 6-digit code sent to your email.</p>
+                <input type="text" id="verification-code" class="form-control" maxlength="6">
+                <div id="verify-error" class="text-danger mt-2"></div>
+            </div>
+            <div class="modal-footer">
+                <button id="verify-btn" class="btn btn-primary">Verify</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        const usernameInput = document.getElementById('username');
+        const usernameFeedback = document.getElementById('username-feedback');
+        const form = document.getElementById('register-form');
+
+        // Function to validate and clean username
+        function validateAndCleanUsername() {
+            let raw = usernameInput.value;
+            let cleaned = raw.toLowerCase();               // Convert to lowercase
+            cleaned = cleaned.replace(/\s/g, '');          // Remove all spaces
+            cleaned = cleaned.replace(/[^a-z0-9_-]/g, ''); // Remove any disallowed chars
+            
+            if (cleaned !== raw) {
+                usernameInput.value = cleaned;
+            }
+            
+            // Validation rules
+            if (cleaned.length === 0) {
+                usernameFeedback.textContent = 'Username cannot be empty.';
+                usernameFeedback.style.display = 'block';
+                usernameInput.classList.add('is-invalid');
+                return false;
+            }
+            if (!/^[a-z0-9_-]+$/.test(cleaned)) {
+                usernameFeedback.textContent = 'Only lowercase letters, numbers, underscore (_) and hyphen (-) allowed.';
+                usernameFeedback.style.display = 'block';
+                usernameInput.classList.add('is-invalid');
+                return false;
+            }
+            if (cleaned.length < 3) {
+                usernameFeedback.textContent = 'Username must be at least 3 characters.';
+                usernameFeedback.style.display = 'block';
+                usernameInput.classList.add('is-invalid');
+                return false;
+            }
+            if (cleaned.length > 20) {
+                usernameFeedback.textContent = 'Username must be at most 20 characters.';
+                usernameFeedback.style.display = 'block';
+                usernameInput.classList.add('is-invalid');
+                return false;
+            }
+            // All good
+            usernameFeedback.style.display = 'none';
+            usernameInput.classList.remove('is-invalid');
+            usernameInput.classList.add('is-valid');
+            return true;
+        }
+
+        // Real-time transformation and validation
+        usernameInput.addEventListener('input', function(e) {
+            let raw = this.value;
+            let transformed = raw.toLowerCase().replace(/\s/g, '').replace(/[^a-z0-9_-]/g, '');
+            if (transformed !== raw) {
+                this.value = transformed;
+            }
+            validateAndCleanUsername();
+        });
+
+        // Also validate on blur
+        usernameInput.addEventListener('blur', validateAndCleanUsername);
+
+        // Form submission – validate again before sending
+        if (form) {
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                
+                // Final username cleaning & validation
+                if (!validateAndCleanUsername()) {
+                    usernameFeedback.style.display = 'block';
+                    usernameInput.focus();
+                    return;
+                }
+                
+                const email = document.getElementById('email').value;
+                const username = usernameInput.value;
+                const password = document.getElementById('password').value;
+                const confirm_password = document.getElementById('confirm_password').value;
+                
+                const res = await fetch('/api/signup', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({email, username, password, confirm_password})
+                });
+                const data = await res.json();
+                if (data.success) {
+                    new bootstrap.Modal(document.getElementById('verifyModal')).show();
+                } else {
+                    const errDiv = document.getElementById('error-message');
+                    errDiv.textContent = data.error;
+                    errDiv.style.display = 'block';
+                }
+            });
+        }
+        
+        // Verification button logic
+        const verifyBtn = document.getElementById('verify-btn');
+        if (verifyBtn) {
+            verifyBtn.addEventListener('click', async () => {
+                const code = document.getElementById('verification-code').value;
+                const res = await fetch('/api/verify', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({code})
+                });
+                const data = await res.json();
+                if (data.success) {
+                    window.location.href = data.redirect;
+                } else {
+                    document.getElementById('verify-error').textContent = data.error;
+                }
+            });
+        }
+    })();
+</script>
+{% endblock %}
